@@ -138,7 +138,7 @@ private class Track(
     /** Small text snippets stay in memory and are shown; everything else is saved. */
     val isText get() = group == TEXT_GROUP && size <= TEXT_MAX
     @Synchronized fun openSink(): Sink =
-        sink ?: (if (isText) Sink.memory(ctx, size.toInt()) else Sink.open(ctx, name, mime)).also { sink = it }
+        sink ?: (if (isText) Sink.memory(ctx, size.toInt()) else Sink.open(ctx, name, mime, size)).also { sink = it }
     val text: String? get() = if (outgoing) pick?.text else sink?.text
 }
 

@@ -187,13 +187,22 @@ class Sink private constructor(
             else -> null
         }
 
-        fun open(ctx: Context, name: String, mime: String): Sink {
+        /**
+         * Reserve the whole file up front. Streams write chunks at scattered offsets; without this
+         * the filesystem grows the file piecemeal (extent splits, sparse holes), which slows
+         * writes on f2fs/FUSE. Best effort: unsupported on some filesystems, then nothing changes.
+         */
+        private fun reserve(fd: java.io.FileDescriptor, size: Long) {
+            if (size > 0) runCatching { android.system.Os.posix_fallocate(fd, 0, size) }
+        }
+
+        fun open(ctx: Context, name: String, mime: String, size: Long = 0): Sink {
             if (name == Proto.BENCH_NAME) return Sink(ctx, null, null, null)
             val parts = name.split('/').map { it.trim() }.filter { it.isNotEmpty() && it != "." && it != ".." }
             val file = parts.lastOrNull() ?: "file"
             val dirs = parts.dropLast(1).joinToString("/")
             val media = galleryDir(ctx, mime, dirs)
-            if (android.os.Build.VERSION.SDK_INT < 29) return openLegacy(ctx, file, dirs, media ?: Environment.DIRECTORY_DOWNLOADS)
+            if (android.os.Build.VERSION.SDK_INT < 29) return openLegacy(ctx, file, dirs, media ?: Environment.DIRECTORY_DOWNLOADS, size)
             val cr = ctx.contentResolver
             fun insert(coll: Uri, root: String, n: String) = runCatching {
                 cr.insert(coll, ContentValues().apply {
@@ -217,6 +226,7 @@ class Sink private constructor(
                 runCatching { cr.delete(uri, null, null) } // don't leave an empty pending entry behind
                 throw IOException("Can't write $file")
             }
+            reserve(pfd.fileDescriptor, size)
             return Sink(ctx, uri, pfd, FileOutputStream(pfd.fileDescriptor).channel)
         }
 
@@ -240,7 +250,7 @@ class Sink private constructor(
         }.getOrNull()
 
         @Suppress("DEPRECATION")
-        private fun openLegacy(ctx: Context, name: String, dirs: String, publicDir: String): Sink {
+        private fun openLegacy(ctx: Context, name: String, dirs: String, publicDir: String, size: Long): Sink {
             val root = java.io.File(Environment.getExternalStoragePublicDirectory(publicDir), "HyperShare")
             val dir = if (dirs.isEmpty()) root else java.io.File(root, dirs)
             if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Can't create ${dir.path}. Allow storage access.")
@@ -248,6 +258,7 @@ class Sink private constructor(
             var f = java.io.File(dir, name); var n = 1
             while (f.exists()) { f = java.io.File(dir, if (ext.isEmpty()) "$stem ($n)" else "$stem ($n).$ext"); n++ }
             val raf = java.io.RandomAccessFile(f, "rw")
+            reserve(raf.fd, size)
             return Sink(ctx, null, null, raf.channel, f)
         }
     }
