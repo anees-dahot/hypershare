@@ -15,8 +15,8 @@ android {
         // Android 8+. Android 10+ APIs are guarded with legacy fallbacks (see p2p/Legacy.kt, Io.kt).
         minSdk = 26
         targetSdk = 36
-        versionCode = 800
-        versionName = "0.8.0"
+        versionCode = 801
+        versionName = "0.8.1"
     }
 
     // Release key lives outside the repo (~/.hypershare/keystore.properties).
